@@ -1,0 +1,7 @@
+target/
+*.class
+.idea/
+.vscode/
+nbproject/
+build/
+config/db.properties

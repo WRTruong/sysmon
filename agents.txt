@@ -1,0 +1,11 @@
+# agents.txt — danh sách Agent Server mà Monitoring Client sẽ kết nối
+# Định dạng mỗi dòng: tên ip cổng token
+#   - tên  : tên hiển thị, không dấu cách, không trùng nhau
+#   - ip   : địa chỉ IPv4/IPv6 hoặc hostname của máy chạy agent
+#   - cổng : cổng TCP agent đang lắng nghe (1..65535)
+#   - token: token bắt tay; bỏ trống nghĩa là agent không kiểm tra token
+# Dòng bắt đầu bằng '#' và dòng trống bị bỏ qua.
+
+may-A   127.0.0.1   9001   abc123
+may-B   127.0.0.1   9002   abc123
+may-C   127.0.0.1   9003   abc123

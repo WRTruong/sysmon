@@ -1,0 +1,18 @@
+# config/db.properties.example
+# Bản mẫu để commit — KHÔNG điền mật khẩu thật vào file này.
+# Sao chép thành config/db.properties rồi điền thông tin máy của bạn:
+#   copy config\db.properties.example config\db.properties      (Windows)
+#   cp config/db.properties.example config/db.properties        (Linux/macOS)
+
+url=jdbc:sqlserver://localhost:1433;databaseName=sysmon;encrypt=true;trustServerCertificate=true
+user=sa
+password=CHANGE_ME
+
+# Ghi chú:
+# - SQL Server Express mặc định dùng instance SQLEXPRESS, khi đó url là
+#   jdbc:sqlserver://localhost\\SQLEXPRESS;databaseName=sysmon;encrypt=true;trustServerCertificate=true
+#   (trong file .properties phải viết hai dấu gạch chéo: localhost\\SQLEXPRESS)
+# - LocalDB: jdbc:sqlserver://localhost;databaseName=sysmon;integratedSecurity=true
+#   (cần thêm thư viện native của JDBC, xem README.md)
+# - encrypt=true và trustServerCertificate=true để chấp nhận chứng chỉ tự ký của
+#   SQL Server cài tại máy; production thật thì phải dùng chứng chỉ hợp lệ.
