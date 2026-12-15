@@ -122,13 +122,11 @@ HELLO <token>\n
 
 ## 7. Ghi chú về trường `conn`
 
-Giai đoạn khung, `conn` = **số monitor đang kết nối TCP tới agent** (đếm từ danh sách
-client đã bắt tay thành công), vì Java thuần không có API chuẩn đếm toàn bộ socket của
-hệ điều hành. Con số này nhỏ (0–3 khi demo) nhưng trung thực và đo được.
-
-Muốn đếm toàn bộ socket của máy, phải đọc bảng socket của HĐH (`/proc/net/tcp` trên
-Linux, API winsock trên Windows) — việc này thuộc TV1, xem
-`TODO(tv1)` trong `MetricCollector`.
+`conn` = **số monitor đang kết nối TCP tới agent** (đếm từ danh sách client đã bắt tay
+thành công). Đây là **giới hạn đã chốt của bản v1**: Java thuần không có API chuẩn đếm
+toàn bộ socket của hệ điều hành, nên agent không đọc bảng socket của HĐH (`/proc/net/tcp`
+trên Linux, API winsock trên Windows). Con số này nhỏ (0–3 khi demo) nhưng trung thực và
+đo được.
 
 ## 8. Hành vi khi mất kết nối
 

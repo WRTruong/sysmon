@@ -220,14 +220,17 @@ Chưa làm (để đúng người phụ trách, tìm bằng `grep -rn "TODO(tv"`
 
 | TODO | Người | Nội dung |
 |---|---|---|
-| `TODO(tv1)` | TV1 | Đếm `conn` theo toàn bộ socket của HĐH; so sánh token thời gian hằng số |
 | `TODO(tv2)` | TV2 | Trạng thái CONNECTING/ONLINE/OFFLINE, timeout → Offline, reconnect có backoff, monitor lắng nghe UDP heartbeat |
 | `TODO(tv3)` | TV3 | Cột trạng thái, tô màu theo ngưỡng, cảnh báo, biểu đồ CPU/RAM bằng Graphics2D |
 | `TODO(tv4)` | TV4 | Luồng ghi DB riêng, batch 20 bản tin, flush định kỳ theo thời gian |
 
+Giới hạn đã chốt: `conn` = số monitor đang kết nối tới agent, không đếm toàn bộ socket
+của hệ điều hành (xem `PROTOCOL.md` mục 7). So sánh token bắt tay đã làm theo thời gian
+hằng số.
+
 ## 10. Đã kiểm chứng / chưa kiểm chứng
 
-Đã chạy thật trên máy Windows 10 với JDK 22 target (build bằng JDK 25 với
+Đã chạy thật trên máy Windows 10 với JDK 22 target (build bằng JDK 22.0.2 với
 `--release 22`) và SQL Server 2022 Express:
 
 - `mvn package` thành công, sinh `target/sysmon.jar`.
