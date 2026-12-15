@@ -42,8 +42,12 @@ public final class AgentHandshakeTest {
         testBadHelloIsClosed();
         testEmptyTokenAcceptsAnyHello();
         testTwoMonitorsAndOneLeaves();
+        testAbruptDisconnectDuringSend();
+        testAgentCloseDisconnectsMonitors();
+        testOversizedGarbageLine();
         testSilentClientIsClosed();
-        System.out.println("OK: bắt tay agent đúng (token, sai token, thiếu HELLO, 2 monitor, timeout)");
+        System.out.println("OK: bắt tay agent đúng (token, sai token, thiếu HELLO, 2 monitor, "
+                + "ngắt đột ngột, agent tắt, dòng rác 100 KB, timeout)");
     }
 
     /** Token đúng: nhận bản tin JSON đủ 5 trường của đúng agent này. */
@@ -128,6 +132,83 @@ public final class AgentHandshakeTest {
         }
     }
 
+    /** 1 monitor ngắt đột ngột (RST) khi agent đang gửi: monitor còn lại vẫn nhận đều, conn về 1. */
+    private static void testAbruptDisconnectDuringSend() throws Exception {
+        int port = freePort();
+        try (AgentServer server = start(port, TOKEN)) {
+            try (Client s1 = connect(port); Client s2 = connect(port)) {
+                s1.say("HELLO " + TOKEN);
+                s2.say("HELLO " + TOKEN);
+                s1.readMetric();
+                s2.readMetric();
+                // Đóng kiểu RST ngay sau bản tin đầu, không chờ agent gửi xong
+                s1.socket.setSoLinger(true, 0);
+                s1.close();
+                // Monitor 2 vẫn nhận liên tiếp bản tin và thấy conn giảm về 1
+                s2.readMetric();
+                s2.readMetric();
+                Metric after = s2.readUntilConn(1, 6);
+                if (after == null) {
+                    fail("monitor 2 không thấy conn = 1 sau khi monitor 1 ngắt đột ngột");
+                }
+            }
+            // Agent vẫn phục vụ monitor mới bình thường
+            try (Client s3 = connect(port)) {
+                s3.say("HELLO " + TOKEN);
+                Metric metric = s3.readMetric();
+                if (metric.getConn() != 1) {
+                    fail("conn phải là 1 khi chỉ còn monitor mới, nhận được " + metric.getConn());
+                }
+            }
+            System.out.println("Ngắt đột ngột khi đang gửi: monitor khác không bị ảnh hưởng");
+        }
+    }
+
+    /** Agent tắt: các monitor đang mở phải thấy kết nối đóng ngay, không treo chờ mãi. */
+    private static void testAgentCloseDisconnectsMonitors() throws Exception {
+        int port = freePort();
+        AgentServer server = start(port, TOKEN);
+        try (Client s1 = connect(port); Client s2 = connect(port)) {
+            s1.say("HELLO " + TOKEN);
+            s2.say("HELLO " + TOKEN);
+            s1.readMetric();
+            s2.readMetric();
+            server.close();
+            s1.expectClosed("agent tắt");
+            s2.expectClosed("agent tắt");
+        }
+        System.out.println("Agent tắt: monitor thấy kết nối đóng ngay");
+    }
+
+    /** Gửi 100 KB rác không xuống dòng, có xuống dòng: agent không treo và vẫn phục vụ monitor thật. */
+    private static void testOversizedGarbageLine() throws Exception {
+        String junk = "A".repeat(100_000);
+        int port = freePort();
+        try (AgentServer server = start(port, TOKEN)) {
+            try (Client c = connect(port)) {
+                c.sayRaw(junk);
+                long start = System.currentTimeMillis();
+                c.expectClosed("dòng rác 100 KB không có \\n");
+                long elapsed = System.currentTimeMillis() - start;
+                if (elapsed > 9_000L) {
+                    fail("agent quá chậm đóng dòng rác: " + elapsed + " ms");
+                }
+            }
+            try (Client c = connect(port)) {
+                c.sayRaw(junk + "\n");
+                c.expectClosed("dòng rác 100 KB có \\n");
+            }
+            try (Client c = connect(port)) {
+                c.say("HELLO " + TOKEN);
+                Metric metric = c.readMetric();
+                if (!AGENT_NAME.equals(metric.getAgentId())) {
+                    fail("agent trả sai agentId sau dòng rác: " + metric);
+                }
+            }
+            System.out.println("Dòng rác 100 KB: agent đóng kết nối, không treo");
+        }
+    }
+
     /** Mở socket mà không gửi gì: agent phải đóng sau HANDSHAKE_TIMEOUT_MS. */
     private static void testSilentClientIsClosed() throws Exception {
         int port = freePort();
@@ -183,6 +264,11 @@ public final class AgentHandshakeTest {
 
         private void say(String line) {
             out.print(line + "\n");
+            out.flush();
+        }
+
+        private void sayRaw(String raw) {
+            out.print(raw);
             out.flush();
         }
 
