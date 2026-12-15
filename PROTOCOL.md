@@ -71,6 +71,8 @@ HELLO <token>\n
   log `TỪ CHỐI <địa chỉ>: bắt tay sai hoặc thiếu token` và **đóng socket ngay**.
 - Agent đặt timeout cho bước bắt tay (`Protocol.HANDSHAKE_TIMEOUT_MS` = 5000 ms). Monitor
   mở socket mà không gửi HELLO trong khoảng đó sẽ bị đóng kết nối.
+- Dòng `HELLO` tối đa **256 ký tự** (chưa tính ký tự xuống dòng). Dòng dài hơn — kể cả
+  dòng vài MB không có `\n` — bị agent đóng kết nối ngay, agent không đọc hết cả dòng.
 - Monitor lấy token từ **cột 4 của `agents.txt`**, không hard-code trong code.
 
 ### Giới hạn của cơ chế bảo mật này (phải nêu trong báo cáo)

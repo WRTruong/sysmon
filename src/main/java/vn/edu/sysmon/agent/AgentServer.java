@@ -40,6 +40,9 @@ public final class AgentServer implements AutoCloseable {
     private final int port;
     private final String token;
 
+    /** Độ dài tối đa của dòng HELLO (ký tự, chưa tính xuống dòng) — đủ cho "HELLO <token>". */
+    private static final int MAX_HELLO_LENGTH = 256;
+
     private final CopyOnWriteArrayList<ClientSession> clients = new CopyOnWriteArrayList<>();
     private final AtomicInteger activeConnections = new AtomicInteger();
     private final ExecutorService clientPool = Executors.newCachedThreadPool(runnable -> {
@@ -120,7 +123,7 @@ public final class AgentServer implements AutoCloseable {
         ClientSession session = null;
         try {
             // setSoTimeout cho bước bắt tay: nếu monitor mở socket mà không gửi HELLO,
-            // readLine() sẽ ném SocketTimeoutException thay vì giữ thread chờ mãi.
+            // đọc HELLO sẽ ném SocketTimeoutException thay vì giữ thread chờ mãi.
             socket.setSoTimeout(Protocol.HANDSHAKE_TIMEOUT_MS);
             socket.setTcpNoDelay(true);
 
@@ -130,7 +133,15 @@ public final class AgentServer implements AutoCloseable {
             PrintWriter out = new PrintWriter(
                     new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
 
-            String hello = in.readLine();
+            HelloLine helloLine = readHello(in);
+            if (helloLine.tooLong()) {
+                // Dòng quá dài: không đọc tiếp, đóng ngay để không tốn RAM
+                System.out.println("[agent] TỪ CHỐI " + remote + ": dòng HELLO dài hơn "
+                        + MAX_HELLO_LENGTH + " ký tự — đóng kết nối");
+                socket.close();
+                return;
+            }
+            String hello = helloLine.line();
             if (!isValidHello(hello)) {
                 // Ghi log rõ ràng rồi đóng socket: đây là toàn bộ phần "bảo mật" của đồ án
                 System.out.println("[agent] TỪ CHỐI " + remote
@@ -148,7 +159,9 @@ public final class AgentServer implements AutoCloseable {
             // chờ nó đóng socket. Nếu giữ timeout của bước bắt tay, agent sẽ tự đóng
             // nhầm một kết nối vẫn đang khỏe sau mỗi HANDSHAKE_TIMEOUT_MS.
             socket.setSoTimeout(0);
-            while (running && in.readLine() != null) {
+            // Đọc và bỏ ký tự (không tích lũy vào bộ nhớ) để chỉ chờ tới khi monitor
+            // đóng kết nối; dùng readLine() ở đây sẽ tốn RAM nếu monitor gửi dòng dài.
+            while (running && in.read() != -1) {
                 // chờ monitor ngắt kết nối
             }
         } catch (SocketTimeoutException e) {
@@ -168,6 +181,36 @@ public final class AgentServer implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * Đọc dòng HELLO từ monitor, tối đa {@link #MAX_HELLO_LENGTH} ký tự.
+     *
+     * <p>Không dùng {@code BufferedReader.readLine()} vì hàm đó đọc cả dòng vào bộ nhớ:
+     * monitor gửi vài MB không có ký tự xuống dòng sẽ làm agent tốn RAM rồi mới hết
+     * timeout. Ở đây agent đọc từng ký tự và dừng ngay khi vượt giới hạn.
+     */
+    private static HelloLine readHello(BufferedReader in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        int ch;
+        while ((ch = in.read()) != -1) {
+            if (ch == '\n') {
+                return new HelloLine(sb.toString(), false);
+            }
+            if (ch == '\r') {
+                continue; // bỏ '\r' của kiểu xuống dòng CRLF
+            }
+            if (sb.length() >= MAX_HELLO_LENGTH) {
+                return new HelloLine(null, true);
+            }
+            sb.append((char) ch);
+        }
+        // Monitor đóng kết nối khi chưa gửi xong dòng
+        return new HelloLine(null, false);
+    }
+
+    /** Kết quả đọc dòng HELLO: nội dung dòng, hoặc cờ dòng quá dài. */
+    private record HelloLine(String line, boolean tooLong) {
     }
 
     /**

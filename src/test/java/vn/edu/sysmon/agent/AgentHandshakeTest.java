@@ -3,13 +3,16 @@ package vn.edu.sysmon.agent;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import vn.edu.sysmon.protocol.Metric;
 import vn.edu.sysmon.protocol.Protocol;
@@ -45,9 +48,10 @@ public final class AgentHandshakeTest {
         testAbruptDisconnectDuringSend();
         testAgentCloseDisconnectsMonitors();
         testOversizedGarbageLine();
+        testMegabyteLineWithoutNewline();
         testSilentClientIsClosed();
         System.out.println("OK: bắt tay agent đúng (token, sai token, thiếu HELLO, 2 monitor, "
-                + "ngắt đột ngột, agent tắt, dòng rác 100 KB, timeout)");
+                + "ngắt đột ngột, agent tắt, dòng rác 100 KB, dòng 5 MB không xuống dòng, timeout)");
     }
 
     /** Token đúng: nhận bản tin JSON đủ 5 trường của đúng agent này. */
@@ -209,6 +213,55 @@ public final class AgentHandshakeTest {
         }
     }
 
+    /**
+     * Dòng vài MB không có '\n': agent phải cắt ngay ở giới hạn 256 ký tự và đóng kết nối,
+     * không giữ cả dòng trong RAM rồi mới chờ hết timeout.
+     */
+    private static void testMegabyteLineWithoutNewline() throws Exception {
+        final int junkBytes = 5 * 1024 * 1024;
+        int port = freePort();
+        try (AgentServer server = start(port, TOKEN)) {
+            long start = System.currentTimeMillis();
+            Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            try {
+                OutputStream out = socket.getOutputStream();
+                byte[] chunk = new byte[64 * 1024];
+                Arrays.fill(chunk, (byte) 'A');
+                for (int sent = 0; sent < junkBytes; sent += chunk.length) {
+                    out.write(chunk);
+                    out.flush();
+                }
+            } catch (IOException ignored) {
+                // Agent đóng kết nối khi thấy dòng quá dài — đúng như mong đợi
+            }
+            int end;
+            try {
+                end = socket.getInputStream().read();
+            } catch (SocketException e) {
+                // Agent đóng khi client còn gửi dữ liệu → kết nối bị reset (RST): cũng là đã đóng
+                end = -1;
+            }
+            long elapsed = System.currentTimeMillis() - start;
+            socket.close();
+            if (end != -1) {
+                fail("agent phải đóng kết nối với dòng quá dài, nhưng đọc được byte " + end);
+            }
+            if (elapsed >= Protocol.HANDSHAKE_TIMEOUT_MS - 500L) {
+                fail("agent chờ tới timeout (" + elapsed + " ms) thay vì cắt dòng quá dài ngay");
+            }
+            // Agent vẫn phục vụ monitor thật bình thường sau đó
+            try (Client c = connect(port)) {
+                c.say("HELLO " + TOKEN);
+                Metric metric = c.readMetric();
+                if (!AGENT_NAME.equals(metric.getAgentId())) {
+                    fail("agent trả sai agentId sau dòng quá dài: " + metric);
+                }
+            }
+            System.out.println("Dòng 5 MB không xuống dòng: agent đóng sau " + elapsed + " ms, không chờ timeout");
+        }
+    }
+
     /** Mở socket mà không gửi gì: agent phải đóng sau HANDSHAKE_TIMEOUT_MS. */
     private static void testSilentClientIsClosed() throws Exception {
         int port = freePort();
@@ -304,6 +357,8 @@ public final class AgentHandshakeTest {
                 }
             } catch (SocketTimeoutException e) {
                 fail("không đóng kết nối với " + context + " trong " + READ_TIMEOUT_MS + " ms");
+            } catch (SocketException e) {
+                // Agent đóng lúc client còn gửi dữ liệu → kết nối bị reset (RST): cũng là đã đóng
             }
         }
 
