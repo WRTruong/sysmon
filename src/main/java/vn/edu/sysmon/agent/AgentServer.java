@@ -11,6 +11,7 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -183,9 +184,10 @@ public final class AgentServer implements AutoCloseable {
             return false;
         }
         String received = parts.length == 2 ? parts[1].trim() : "";
-        // TODO(tv1): nếu cần so sánh token theo thời gian hằng số, thay bằng
-        // MessageDigest.isEqual(token.getBytes(UTF_8), received.getBytes(UTF_8)).
-        return token.isEmpty() || token.equals(received);
+        // So sánh token theo thời gian hằng số (không thoát sớm ở byte đầu khác nhau)
+        // để không lộ token qua thời gian phản hồi.
+        return token.isEmpty() || MessageDigest.isEqual(
+                token.getBytes(StandardCharsets.UTF_8), received.getBytes(StandardCharsets.UTF_8));
     }
 
     private void removeClient(ClientSession session) {
