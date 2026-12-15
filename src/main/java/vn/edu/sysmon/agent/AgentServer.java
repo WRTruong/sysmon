@@ -125,10 +125,8 @@ public final class AgentServer implements AutoCloseable {
         String remote = String.valueOf(socket.getRemoteSocketAddress());
         ClientSession session = null;
         try {
-            // setSoTimeout cho bước bắt tay: chặn trường hợp monitor mở socket mà không
-            // gửi HELLO. Hạn chót TỔNG cho cả bước bắt tay (5 s từ lúc nhận kết nối) được
-            // áp trong readHello(), nên gửi nhỏ giọt cũng không giữ thread quá hạn.
-            socket.setSoTimeout(Protocol.HANDSHAKE_TIMEOUT_MS);
+            // Hạn chót TỔNG cho bước bắt tay (5 s từ lúc nhận kết nối) được áp trong
+            // readHello(): trước mỗi lần đọc nó đặt lại soTimeout theo thời gian còn lại.
             socket.setTcpNoDelay(true);
 
             BufferedReader in = new BufferedReader(
@@ -142,7 +140,6 @@ public final class AgentServer implements AutoCloseable {
                 // Dòng quá dài: không đọc tiếp, đóng ngay để không tốn RAM
                 System.out.println("[agent] TỪ CHỐI " + remote + ": dòng HELLO dài hơn "
                         + MAX_HELLO_LENGTH + " ký tự — đóng kết nối");
-                socket.close();
                 return;
             }
             String hello = helloLine.line();
@@ -150,7 +147,6 @@ public final class AgentServer implements AutoCloseable {
                 // Ghi log rõ ràng rồi đóng socket: đây là toàn bộ phần "bảo mật" của đồ án
                 System.out.println("[agent] TỪ CHỐI " + remote
                         + ": bắt tay sai hoặc thiếu token (nhận được: " + preview(hello) + ")");
-                socket.close();
                 return;
             }
 
@@ -207,7 +203,8 @@ public final class AgentServer implements AutoCloseable {
                 throw new SocketTimeoutException("hết hạn chót bắt tay");
             }
             long remainingMs = (remainingNanos + 999_999L) / 1_000_000L;
-            socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, remainingMs));
+            // remainingMs ≤ HANDSHAKE_TIMEOUT_MS (5000) nên vừa kiểu int
+            socket.setSoTimeout((int) remainingMs);
             int ch = in.read();
             if (ch == -1) {
                 // Monitor đóng kết nối khi chưa gửi xong dòng
