@@ -200,11 +200,14 @@ của TV2.
 ```bash
 mvn -q package
 java -cp "target/classes;target/test-classes" vn.edu.sysmon.protocol.MetricRoundTripTest
+java -cp "target/classes;target/test-classes" vn.edu.sysmon.agent.AgentHandshakeTest
 ```
 
 (trên Linux/macOS đổi `;` thành `:`). Test kiểm tra `toJson()` sinh đúng chuỗi, đọc lại
 bằng `fromJson()` khớp hoàn toàn, thứ tự trường không quan trọng, và bản tin thiếu
-trường/sai miền giá trị bị từ chối.
+trường/sai miền giá trị bị từ chối. `AgentHandshakeTest` bật agent trên cổng trống
+rồi kiểm tra token đúng/sai/thiếu, token rỗng, 2 monitor cùng lúc và monitor im lặng
+(đóng sau 5 giây).
 
 ## 9. Trạng thái giai đoạn khung và phần còn TODO
 
