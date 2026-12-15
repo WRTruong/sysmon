@@ -134,7 +134,7 @@ public final class AgentServer implements AutoCloseable {
             if (!isValidHello(hello)) {
                 // Ghi log rõ ràng rồi đóng socket: đây là toàn bộ phần "bảo mật" của đồ án
                 System.out.println("[agent] TỪ CHỐI " + remote
-                        + ": bắt tay sai hoặc thiếu token (nhận được: " + hello + ")");
+                        + ": bắt tay sai hoặc thiếu token (nhận được: " + preview(hello) + ")");
                 socket.close();
                 return;
             }
@@ -168,6 +168,21 @@ public final class AgentServer implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * Cắt ngắn dòng HELLO trước khi in log: kết nối rác gửi dòng rất dài (vài trăm KB)
+     * không được làm log phình to. Dòng dài hơn giới hạn thì chỉ in phần đầu kèm độ dài.
+     */
+    private static String preview(String hello) {
+        final int max = 80;
+        if (hello == null) {
+            return "";
+        }
+        if (hello.length() <= max) {
+            return hello;
+        }
+        return hello.substring(0, max) + "... (" + hello.length() + " ký tự)";
     }
 
     /**
