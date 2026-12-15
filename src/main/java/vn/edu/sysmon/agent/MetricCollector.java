@@ -69,8 +69,6 @@ public final class MetricCollector {
         return Math.round(value * 10.0) / 10.0;
     }
 
-    // TODO(tv1): nếu cần "số socket TCP đang mở" theo nghĩa toàn hệ điều hành (không chỉ
-    // kết nối của agent), phải đọc bảng socket của HĐH — /proc/net/tcp trên Linux, hoặc
-    // API của Windows. Cách hiện tại chỉ đếm số monitor đang kết nối tới agent nên số
-    // liệu nhỏ; ghi rõ giới hạn này trong PROTOCOL.md trước khi đổi hành vi.
+    // Giới hạn đã chốt (PROTOCOL.md mục 7): `conn` chỉ đếm số monitor đang kết nối tới
+    // agent, không đếm toàn bộ socket của hệ điều hành.
 }

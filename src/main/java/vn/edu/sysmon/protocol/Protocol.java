@@ -26,8 +26,9 @@ public final class Protocol {
     public static final int CONNECT_TIMEOUT_MS = 5000;
 
     /**
-     * Timeout cho bước bắt tay HELLO ở phía agent: nếu monitor kết nối mà không gửi
-     * dòng HELLO trong khoảng này, agent đóng socket để không giữ thread chờ mãi.
+     * Hạn chót tổng cho bước bắt tay HELLO ở phía agent, tính từ lúc nhận kết nối:
+     * monitor không gửi xong dòng HELLO (hoặc không gửi gì) trong khoảng này thì agent
+     * đóng socket để không giữ thread chờ mãi. Không phải timeout cho từng lần đọc.
      */
     public static final int HANDSHAKE_TIMEOUT_MS = 5000;
 
