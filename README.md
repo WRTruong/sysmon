@@ -21,7 +21,7 @@ Agent Server (máy bị giám sát)          Monitoring Client (máy quản tr�
 
 | Thành phần | Phiên bản | Ghi chú |
 |---|---|---|
-| JDK | **22.0.1** (đề quy định) | `pom.xml` đặt `maven.compiler.release=22` |
+| JDK | **22.x** (đề ghi 22.0.1; máy nhóm đang dùng **22.0.2**) | `pom.xml` đặt `maven.compiler.release=22` nên mọi bản 22.x đều build được |
 | Maven | 3.9.x | Build bằng `mvn package` |
 | Apache NetBeans | bản mở được Maven project | Môi trường nộp bài/báo cáo |
 | SQL Server | 2019/2022, kể cả Express | Cần bật TCP/IP và SQL Server Authentication |
