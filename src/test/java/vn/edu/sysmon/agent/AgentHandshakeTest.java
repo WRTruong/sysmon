@@ -49,9 +49,11 @@ public final class AgentHandshakeTest {
         testAgentCloseDisconnectsMonitors();
         testOversizedGarbageLine();
         testMegabyteLineWithoutNewline();
+        testSlowHandshakeHitsTotalDeadline();
         testSilentClientIsClosed();
         System.out.println("OK: bắt tay agent đúng (token, sai token, thiếu HELLO, 2 monitor, "
-                + "ngắt đột ngột, agent tắt, dòng rác 100 KB, dòng 5 MB không xuống dòng, timeout)");
+                + "ngắt đột ngột, agent tắt, dòng rác 100 KB, dòng 5 MB không xuống dòng, "
+                + "HELLO gửi nhỏ giọt, timeout)");
     }
 
     /** Token đúng: nhận bản tin JSON đủ 5 trường của đúng agent này. */
@@ -259,6 +261,53 @@ public final class AgentHandshakeTest {
                 }
             }
             System.out.println("Dòng 5 MB không xuống dòng: agent đóng sau " + elapsed + " ms, không chờ timeout");
+        }
+    }
+
+    /**
+     * Gửi từng ký tự của HELLO cách nhau 700 ms: mỗi lần đọc không quá timeout nhưng tổng
+     * thời gian vượt 5 s, nên agent phải đóng đúng hạn chót tổng tính từ lúc nhận kết nối.
+     */
+    private static void testSlowHandshakeHitsTotalDeadline() throws Exception {
+        final String hello = "HELLO " + TOKEN + "\n";
+        int port = freePort();
+        try (AgentServer server = start(port, TOKEN)) {
+            long start = System.currentTimeMillis();
+            Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            Thread sender = new Thread(() -> {
+                try {
+                    OutputStream out = socket.getOutputStream();
+                    for (int i = 0; i < hello.length(); i++) {
+                        out.write(hello.charAt(i));
+                        out.flush();
+                        Thread.sleep(700L);
+                    }
+                } catch (IOException | InterruptedException ignored) {
+                    // Agent đã đóng kết nối (đúng như mong đợi) hoặc test đã xong
+                }
+            }, "slow-hello-sender");
+            sender.setDaemon(true);
+            sender.start();
+            int b;
+            try {
+                b = socket.getInputStream().read();
+            } catch (SocketException e) {
+                // Agent đóng lúc sender còn gửi → kết nối bị reset (RST): cũng là đã đóng
+                b = -1;
+            }
+            long elapsed = System.currentTimeMillis() - start;
+            socket.close();
+            if (b != -1) {
+                fail("agent phải đóng kết nối với HELLO gửi nhỏ giọt, nhưng đọc được byte " + b);
+            }
+            if (elapsed < Protocol.HANDSHAKE_TIMEOUT_MS - 500L) {
+                fail("agent đóng quá sớm: " + elapsed + " ms");
+            }
+            if (elapsed > Protocol.HANDSHAKE_TIMEOUT_MS + 2000L) {
+                fail("agent không áp hạn chót tổng 5 s: đóng sau " + elapsed + " ms");
+            }
+            System.out.println("HELLO gửi nhỏ giọt: agent đóng sau " + elapsed + " ms (hạn chót tổng 5 s)");
         }
     }
 

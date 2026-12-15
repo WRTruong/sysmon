@@ -69,8 +69,9 @@ HELLO <token>\n
   tra token**: chấp nhận `HELLO`, `HELLO abc123`, hoặc bất kỳ token nào.
 - Nếu agent có token, monitor phải gửi đúng token đó. Sai hoặc thiếu token: agent ghi
   log `TỪ CHỐI <địa chỉ>: bắt tay sai hoặc thiếu token` và **đóng socket ngay**.
-- Agent đặt timeout cho bước bắt tay (`Protocol.HANDSHAKE_TIMEOUT_MS` = 5000 ms). Monitor
-  mở socket mà không gửi HELLO trong khoảng đó sẽ bị đóng kết nối.
+- Agent đặt hạn chót **tổng** 5000 ms (`Protocol.HANDSHAKE_TIMEOUT_MS`) cho cả bước bắt tay,
+  tính từ lúc nhận kết nối: monitor không gửi xong dòng HELLO trong khoảng đó — kể cả mở
+  socket mà không gửi gì, hoặc gửi nhỏ giọt từng ký tự — sẽ bị đóng kết nối.
 - Dòng `HELLO` tối đa **256 ký tự** (chưa tính ký tự xuống dòng). Dòng dài hơn — kể cả
   dòng vài MB không có `\n` — bị agent đóng kết nối ngay, agent không đọc hết cả dòng.
 - Monitor lấy token từ **cột 4 của `agents.txt`**, không hard-code trong code.

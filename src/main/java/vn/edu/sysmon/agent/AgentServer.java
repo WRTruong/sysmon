@@ -101,7 +101,10 @@ public final class AgentServer implements AutoCloseable {
                 // timeout: server phải chờ vô hạn, khác với client (client có timeout
                 // kết nối để không treo khi agent tắt).
                 Socket socket = serverSocket.accept();
-                clientPool.submit(() -> handleClient(socket));
+                // Hạn chót tổng cho bước bắt tay, tính ngay từ lúc nhận kết nối
+                long handshakeDeadlineNanos = System.nanoTime()
+                        + Protocol.HANDSHAKE_TIMEOUT_MS * 1_000_000L;
+                clientPool.submit(() -> handleClient(socket, handshakeDeadlineNanos));
             } catch (SocketException e) {
                 // Xảy ra khi close() đóng ServerSocket để dừng server — không phải lỗi
                 if (running) {
@@ -118,12 +121,13 @@ public final class AgentServer implements AutoCloseable {
     // Một monitor
     // ------------------------------------------------------------------
 
-    private void handleClient(Socket socket) {
+    private void handleClient(Socket socket, long handshakeDeadlineNanos) {
         String remote = String.valueOf(socket.getRemoteSocketAddress());
         ClientSession session = null;
         try {
-            // setSoTimeout cho bước bắt tay: nếu monitor mở socket mà không gửi HELLO,
-            // đọc HELLO sẽ ném SocketTimeoutException thay vì giữ thread chờ mãi.
+            // setSoTimeout cho bước bắt tay: chặn trường hợp monitor mở socket mà không
+            // gửi HELLO. Hạn chót TỔNG cho cả bước bắt tay (5 s từ lúc nhận kết nối) được
+            // áp trong readHello(), nên gửi nhỏ giọt cũng không giữ thread quá hạn.
             socket.setSoTimeout(Protocol.HANDSHAKE_TIMEOUT_MS);
             socket.setTcpNoDelay(true);
 
@@ -133,7 +137,7 @@ public final class AgentServer implements AutoCloseable {
             PrintWriter out = new PrintWriter(
                     new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
 
-            HelloLine helloLine = readHello(in);
+            HelloLine helloLine = readHello(in, socket, handshakeDeadlineNanos);
             if (helloLine.tooLong()) {
                 // Dòng quá dài: không đọc tiếp, đóng ngay để không tốn RAM
                 System.out.println("[agent] TỪ CHỐI " + remote + ": dòng HELLO dài hơn "
@@ -184,16 +188,31 @@ public final class AgentServer implements AutoCloseable {
     }
 
     /**
-     * Đọc dòng HELLO từ monitor, tối đa {@link #MAX_HELLO_LENGTH} ký tự.
+     * Đọc dòng HELLO từ monitor, tối đa {@link #MAX_HELLO_LENGTH} ký tự, trong hạn chót
+     * tổng {@code deadlineNanos} (tính từ lúc agent nhận kết nối).
      *
      * <p>Không dùng {@code BufferedReader.readLine()} vì hàm đó đọc cả dòng vào bộ nhớ:
      * monitor gửi vài MB không có ký tự xuống dòng sẽ làm agent tốn RAM rồi mới hết
      * timeout. Ở đây agent đọc từng ký tự và dừng ngay khi vượt giới hạn.
+     *
+     * <p>Mỗi lần đọc chỉ chờ tối đa thời gian còn lại tới hạn chót tổng, nên monitor gửi
+     * nhỏ giọt (mỗi ký tự cách nhau gần 5 s) cũng không giữ thread quá 5 s.
      */
-    private static HelloLine readHello(BufferedReader in) throws IOException {
+    private static HelloLine readHello(BufferedReader in, Socket socket, long deadlineNanos)
+            throws IOException {
         StringBuilder sb = new StringBuilder();
-        int ch;
-        while ((ch = in.read()) != -1) {
+        while (true) {
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                throw new SocketTimeoutException("hết hạn chót bắt tay");
+            }
+            long remainingMs = (remainingNanos + 999_999L) / 1_000_000L;
+            socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, remainingMs));
+            int ch = in.read();
+            if (ch == -1) {
+                // Monitor đóng kết nối khi chưa gửi xong dòng
+                return new HelloLine(null, false);
+            }
             if (ch == '\n') {
                 return new HelloLine(sb.toString(), false);
             }
@@ -205,8 +224,6 @@ public final class AgentServer implements AutoCloseable {
             }
             sb.append((char) ch);
         }
-        // Monitor đóng kết nối khi chưa gửi xong dòng
-        return new HelloLine(null, false);
     }
 
     /** Kết quả đọc dòng HELLO: nội dung dòng, hoặc cờ dòng quá dài. */

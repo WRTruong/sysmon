@@ -207,8 +207,8 @@ java -cp "target/classes;target/test-classes" vn.edu.sysmon.agent.AgentHandshake
 bằng `fromJson()` khớp hoàn toàn, thứ tự trường không quan trọng, và bản tin thiếu
 trường/sai miền giá trị bị từ chối. `AgentHandshakeTest` bật agent trên cổng trống
 rồi kiểm tra token đúng/sai/thiếu, token rỗng, 2 monitor cùng lúc, monitor ngắt đột ngột,
-agent tắt, dòng rác 100 KB, dòng 5 MB không xuống dòng (cắt ngay, không chờ timeout)
-và monitor im lặng (đóng sau 5 giây).
+agent tắt, dòng rác 100 KB, dòng 5 MB không xuống dòng (cắt ngay, không chờ timeout),
+HELLO gửi nhỏ giọt và monitor im lặng (đóng sau hạn chót tổng 5 giây).
 
 ## 9. Trạng thái giai đoạn khung và phần còn TODO
 
